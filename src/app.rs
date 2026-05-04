@@ -1,6 +1,7 @@
 use crate::clicker::{ClickerConfig, ClickerHandle};
 use crate::event::{Macro, TimedEvent, current_platform};
 use crate::player::PlayHandle;
+use crate::preflight::EnvNotice;
 use crate::recorder::RecordingHandle;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -31,6 +32,7 @@ pub struct App {
     pub status_msg: String,
     pub should_quit: bool,
     pub stop_hotkey: rdev::Key,
+    pub env_notices: Vec<EnvNotice>,
     // 录制
     pub countdown_target: Option<Instant>,
     pub recording: Option<RecordingHandle>,
@@ -60,6 +62,7 @@ impl Default for App {
             status_msg: format!("平台: {} · 默认停止热键: F8", current_platform()),
             should_quit: false,
             stop_hotkey: rdev::Key::F8,
+            env_notices: Vec::new(),
             countdown_target: None,
             recording: None,
             recorded_events: Vec::new(),

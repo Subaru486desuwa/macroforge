@@ -1,9 +1,26 @@
 use crate::event::{EventKind, TimedEvent, rdev_event_to_kind};
 use crossbeam_channel::{Receiver, Sender, unbounded};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::Instant;
+
+/// 单例 listener：进程启动后只 spawn 一次 rdev::listen 线程
+/// 多次录制通过切换 `session` 实现，listen 线程不退出
+static RECORDER: OnceLock<Arc<RecorderShared>> = OnceLock::new();
+
+struct RecorderShared {
+    session: Mutex<Option<RecordingSession>>,
+}
+
+struct RecordingSession {
+    start: Instant,
+    sender: Sender<TimedEvent>,
+    event_count: Arc<AtomicU64>,
+    stop_hotkey: rdev::Key,
+    stop_flag: Arc<AtomicBool>,
+    last_move_ms: u64,
+}
 
 pub struct RecordingHandle {
     pub events_rx: Receiver<TimedEvent>,
@@ -11,6 +28,7 @@ pub struct RecordingHandle {
     pub started_at: Instant,
     stop: Arc<AtomicBool>,
     stop_hotkey_label: String,
+    shared: Arc<RecorderShared>,
 }
 
 impl RecordingHandle {
@@ -25,48 +43,82 @@ impl RecordingHandle {
     }
 }
 
+impl Drop for RecordingHandle {
+    fn drop(&mut self) {
+        // handle 被 drop = 录制会话结束，清空 session 让 listener callback 早退
+        if let Ok(mut guard) = self.shared.session.lock() {
+            *guard = None;
+        }
+    }
+}
+
+fn ensure_listener() -> Arc<RecorderShared> {
+    RECORDER
+        .get_or_init(|| {
+            let shared = Arc::new(RecorderShared {
+                session: Mutex::new(None),
+            });
+            let listener_shared = shared.clone();
+            thread::spawn(move || {
+                let result = rdev::listen(move |event| {
+                    let Ok(mut guard) = listener_shared.session.lock() else {
+                        return;
+                    };
+                    let Some(session) = guard.as_mut() else {
+                        return;
+                    };
+
+                    if let rdev::EventType::KeyPress(k) = event.event_type
+                        && k == session.stop_hotkey
+                    {
+                        session.stop_flag.store(true, Ordering::SeqCst);
+                        return;
+                    }
+
+                    let Some(kind) = rdev_event_to_kind(&event.event_type) else {
+                        return;
+                    };
+
+                    if matches!(&kind, EventKind::MouseMove { .. }) {
+                        let now_ms = session.start.elapsed().as_millis() as u64;
+                        if now_ms.saturating_sub(session.last_move_ms) < 8 {
+                            return;
+                        }
+                        session.last_move_ms = now_ms;
+                    }
+
+                    let t_ms = session.start.elapsed().as_millis() as u64;
+                    if session.sender.send(TimedEvent { t_ms, kind }).is_ok() {
+                        session.event_count.fetch_add(1, Ordering::Relaxed);
+                    }
+                });
+                if let Err(e) = result {
+                    eprintln!("[recorder] rdev::listen error: {e:?}");
+                }
+            });
+            shared
+        })
+        .clone()
+}
+
 pub fn start_recording(stop_hotkey: rdev::Key) -> RecordingHandle {
+    let shared = ensure_listener();
     let (tx, rx): (Sender<TimedEvent>, Receiver<TimedEvent>) = unbounded();
     let stop = Arc::new(AtomicBool::new(false));
     let event_count = Arc::new(AtomicU64::new(0));
-    let stop_clone = stop.clone();
-    let count_clone = event_count.clone();
-    let label = format!("{stop_hotkey:?}");
     let started_at = Instant::now();
+    let label = format!("{stop_hotkey:?}");
 
-    thread::spawn(move || {
-        let start = Instant::now();
-        let result = rdev::listen(move |event| {
-            if stop_clone.load(Ordering::SeqCst) {
-                return;
-            }
-            if let rdev::EventType::KeyPress(k) = event.event_type
-                && k == stop_hotkey
-            {
-                stop_clone.store(true, Ordering::SeqCst);
-                return;
-            }
-            if let Some(kind) = rdev_event_to_kind(&event.event_type) {
-                if matches!(&kind, EventKind::MouseMove { .. }) {
-                    // 高频 MouseMove 事件做轻量节流：每 8ms 至多发一条
-                    static LAST_MOVE_MS: AtomicU64 = AtomicU64::new(0);
-                    let now_ms = start.elapsed().as_millis() as u64;
-                    let last = LAST_MOVE_MS.load(Ordering::Relaxed);
-                    if now_ms.saturating_sub(last) < 8 {
-                        return;
-                    }
-                    LAST_MOVE_MS.store(now_ms, Ordering::Relaxed);
-                }
-                let t_ms = start.elapsed().as_millis() as u64;
-                if tx.send(TimedEvent { t_ms, kind }).is_ok() {
-                    count_clone.fetch_add(1, Ordering::Relaxed);
-                }
-            }
+    if let Ok(mut guard) = shared.session.lock() {
+        *guard = Some(RecordingSession {
+            start: started_at,
+            sender: tx,
+            event_count: event_count.clone(),
+            stop_hotkey,
+            stop_flag: stop.clone(),
+            last_move_ms: 0,
         });
-        if let Err(e) = result {
-            eprintln!("[recorder] rdev::listen error: {e:?}");
-        }
-    });
+    }
 
     RecordingHandle {
         events_rx: rx,
@@ -74,5 +126,6 @@ pub fn start_recording(stop_hotkey: rdev::Key) -> RecordingHandle {
         started_at,
         stop,
         stop_hotkey_label: label,
+        shared,
     }
 }

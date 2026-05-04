@@ -1,0 +1,36 @@
+name: 💡 功能建议
+description: 提一个想要的新功能或改进点
+title: "[feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你想解决什么问题？
+      description: 描述当前痛点。"我希望……但是……"
+      placeholder: 例如：希望能把多个宏拼成一个流水线，但目前只能逐个回放
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: 你期望怎么实现？
+      description: 大致设想（不需要技术细节）
+      placeholder: 例如：在回放页面加一个"队列"，可以按顺序加入多个宏
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: 这个功能对你有多重要？
+      options:
+        - 没它就不能用
+        - 强烈希望
+        - 锦上添花
+        - 只是个想法
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 你试过哪些替代方案？
+      description: 选填

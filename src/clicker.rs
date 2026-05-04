@@ -101,7 +101,11 @@ pub fn start_clicker(cfg: ClickerConfig) -> Result<ClickerHandle> {
         };
 
         let button = cfg.button.to_enigo();
-        let mut rng_state: u64 = 0x9E3779B97F4A7C15;
+        let mut rng_state: u64 = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0x9E3779B97F4A7C15)
+            | 1;
 
         loop {
             if stop_clone.load(Ordering::SeqCst) {

@@ -123,10 +123,21 @@ CPS = `1000 / interval_ms`（10 ms = 100 CPS）。
 
 ## 设计要点 / 已知限制
 
+- **单例 listener**：`rdev::listen` 没有干净停止 API，所以全程只 spawn 一次监听线程；多次录制通过切换 `Mutex<Option<Session>>` 实现，避免事件 tap 泄漏。
 - **录制时高频 `MouseMove` 节流**：每 8 ms 至多采样一条，避免几十 KB/s 的事件洪流。鼠标轨迹略有阶梯感，但回放视觉无差异。
-- **rdev 的 `listen` 没有干净停止 API**：当前实现用原子标志位让回调早退；监听线程会在进程结束时随之退出。多次录制不会泄漏 channel，但底层线程会复用一次启动后的 RunLoop。
-- **键映射不是 1:1**：`rdev::Key` 与 `enigo::Key` 不完全对应，常用键（字母 / 数字 / F 键 / 修饰键 / 方向 / Tab / Esc / Space / 标点）已映射，冷门键（如 `Insert` 在某些后端）会被忽略。
-- **macOS 子线程 `listen`**：rdev 0.5 已支持子线程启动 RunLoop；如果发现录制收不到事件，多半是权限问题，不是线程问题。
+- **回放 held inputs 安全释放**：dispatch 失败或用户中断时会把已按下的键 / 鼠标按钮统一 release，不会留下"按住没松"的状态。
+- **键映射不是 1:1**：`rdev::Key` 与 `enigo::Key` 不完全对应，常用键（字母 / 数字 / F 键 / 修饰键 / 方向 / Tab / Esc / Space / 标点）已映射，未支持的键会在回放结束时通过 status bar 提示用户。
+- **物理键 vs 文本键**：当前 schema 只存物理 key code，**中文输入法激活时录制结果与按出来的字符可能不一致**（v0.2 计划同时存 text/name）。
+- **macOS 子线程 `listen`**：rdev 0.5 在子线程能启动 CFRunLoop；录制收不到事件 = 权限没给全（辅助功能 + 输入监控两个都要）。
+
+## 反馈与 Bug 报告
+
+跑出问题、想要的功能没有？欢迎开 issue：
+
+- 🐛 [Bug 报告](https://github.com/Subaru486desuwa/macroforge/issues/new?template=bug_report.yml) — 有引导式表单，请尽量贴上系统/版本/复现步骤
+- 💡 [功能建议](https://github.com/Subaru486desuwa/macroforge/issues/new?template=feature_request.yml)
+
+> 项目尚未做完整运行时测试 (v0.1.0 是仅过编译 + Codex 静态审查的版本)，rdev/enigo 在不同机器上的表现差异较大，**bug 报告对我推动 v0.2 极其有帮助**。
 
 ## 路线图
 

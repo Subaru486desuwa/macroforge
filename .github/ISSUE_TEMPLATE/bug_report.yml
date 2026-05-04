@@ -1,0 +1,99 @@
+name: 🐛 Bug 报告
+description: 报告 macroforge 的运行问题
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！为了快速定位问题，麻烦尽量填齐以下信息。
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 操作系统
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux (X11)
+        - Linux (Wayland)
+        - Linux (WSL2)
+        - Windows
+        - 其他
+    validations:
+      required: true
+
+  - type: input
+    id: os_version
+    attributes:
+      label: 系统版本
+      placeholder: 例如 macOS 15.2 / Ubuntu 24.04 / Windows 11 23H2
+
+  - type: input
+    id: version
+    attributes:
+      label: macroforge 版本或 commit
+      description: 用 `mforge --version` 或 `git rev-parse --short HEAD`
+      placeholder: 例如 0.1.0 / c2e2987
+
+  - type: dropdown
+    id: feature
+    attributes:
+      label: 涉及功能
+      options:
+        - 录制 (Forge)
+        - 回放 (Replay)
+        - 连点器 (Hammer)
+        - TUI 渲染
+        - 启动 / 权限 / 平台检测
+        - 宏文件 / 存储
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: 出了什么问题？
+      description: 你期望发生什么、实际发生什么
+      placeholder: |
+        预期：按 F8 应该停止录制并保存
+        实际：按 F8 后 TUI 没有响应，需要 Ctrl+C 强退
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 启动 mforge
+        2. 选择"录制宏"
+        3. 切换到目标窗口操作
+        4. 按 F8 ……
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志 / 错误输出
+      description: stderr 或终端打印的报错（可粘贴前后几行上下文）
+      render: shell
+
+  - type: textarea
+    id: macro_file
+    attributes:
+      label: 相关的宏文件（可选）
+      description: 回放出问题时，可贴出 `~/.config/macroforge/macros/` 下的 JSON
+      render: json
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 自检
+      options:
+        - label: 我已确认 macOS 已授权"辅助功能"和"输入监控"
+          required: false
+        - label: 我已运行 `mforge` 看到了启动时的环境检测提示
+          required: false
+        - label: 我已查看过 README 的"已知限制"章节
+          required: false

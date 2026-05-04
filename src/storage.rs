@@ -19,10 +19,24 @@ pub fn save_macro(m: &Macro) -> Result<PathBuf> {
     if name.is_empty() {
         name = format!("macro_{}", chrono::Local::now().format("%Y%m%d_%H%M%S"));
     }
-    let path = dir.join(format!("{name}.json"));
+    let path = unique_path(&dir, &name);
     let json = serde_json::to_string_pretty(m).context("serializing macro")?;
     fs::write(&path, json).with_context(|| format!("writing {}", path.display()))?;
     Ok(path)
+}
+
+fn unique_path(dir: &Path, name: &str) -> PathBuf {
+    let primary = dir.join(format!("{name}.json"));
+    if !primary.exists() {
+        return primary;
+    }
+    for i in 1..10_000 {
+        let candidate = dir.join(format!("{name}_{i}.json"));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    primary
 }
 
 pub fn load_macro(path: &Path) -> Result<Macro> {

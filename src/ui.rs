@@ -86,6 +86,18 @@ fn page_label(p: PageId) -> &'static str {
 }
 
 fn render_home(frame: &mut Frame, area: Rect, app: &App) {
+    let (menu_area, notices_area) = if app.env_notices.is_empty() {
+        (area, None)
+    } else {
+        let notices_height = (app.env_notices.len() as u16 + 2).min(8);
+        let [m, n] = Layout::vertical([
+            Constraint::Min(6),
+            Constraint::Length(notices_height),
+        ])
+        .areas(area);
+        (m, Some(n))
+    };
+
     let items: Vec<ListItem> = HOME_ITEMS
         .iter()
         .map(|s| ListItem::new(*s))
@@ -101,7 +113,41 @@ fn render_home(frame: &mut Frame, area: Rect, app: &App) {
         .highlight_symbol("▶ ");
     let mut state = ListState::default();
     state.select(Some(app.menu_index));
-    frame.render_stateful_widget(list, area, &mut state);
+    frame.render_stateful_widget(list, menu_area, &mut state);
+
+    if let Some(area) = notices_area {
+        render_notices(frame, area, app);
+    }
+}
+
+fn render_notices(frame: &mut Frame, area: Rect, app: &App) {
+    use crate::preflight::Severity;
+    let lines: Vec<Line> = app
+        .env_notices
+        .iter()
+        .map(|n| {
+            let (sym_color, text_color) = match n.severity {
+                Severity::Info => (Color::Cyan, Color::Gray),
+                Severity::Warn => (Color::Yellow, Color::Yellow),
+                Severity::Critical => (Color::Red, Color::Red),
+            };
+            Line::from(vec![
+                Span::styled(
+                    format!(" {} ", n.severity.label()),
+                    Style::default().fg(sym_color).add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    format!("{}: ", n.title),
+                    Style::default().fg(text_color).add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(n.message.clone(), Style::default().fg(Color::Gray)),
+            ])
+        })
+        .collect();
+    let p = Paragraph::new(lines)
+        .wrap(Wrap { trim: false })
+        .block(Block::default().borders(Borders::ALL).title(" 环境检测 "));
+    frame.render_widget(p, area);
 }
 
 fn render_countdown(frame: &mut Frame, area: Rect, app: &App) {

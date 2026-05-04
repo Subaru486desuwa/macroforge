@@ -2,6 +2,7 @@ mod app;
 mod clicker;
 mod event;
 mod player;
+mod preflight;
 mod recorder;
 mod storage;
 mod ui;
@@ -29,10 +30,16 @@ fn main() -> Result<()> {
 }
 
 fn run(terminal: &mut DefaultTerminal) -> Result<()> {
+    let notices = preflight::check();
+    let env_summary = preflight::format_summary(&notices);
     let mut app = App {
         macro_list: list_macros().unwrap_or_default(),
+        env_notices: notices,
         ..Default::default()
     };
+    if let Some(s) = env_summary {
+        app.set_status(s);
+    }
 
     loop {
         update_state(&mut app);
